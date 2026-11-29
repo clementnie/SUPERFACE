@@ -19,6 +19,96 @@ static void cell(const Terminal *term, unsigned row, unsigned col, uint16_t id, 
     assert(cell_id(c) == id && c[2] == color);
 }
 
+static void whitespace_tests(bool font)
+{
+    Terminal term;
+    assert(terminal_init(&term, font));
+    terminal_set_extended(&term, font);
+    const uint16_t shen = sf_glyph(0x795e);
+    assert(shen >= CHINESE_FIRST);
+
+    // Reproduce the ideographic space before 神, including split UTF-8 input.
+    feed(&term, "\033[91;44mA\xe3");
+    feed(&term, "\x80\x80神B");
+    terminal_refresh(&term, 0);
+    cell(&term, 0, 0, 'A', 0x49);
+    cell(&term, 0, 1, ' ', 0x49);
+    cell(&term, 0, 2, ' ', 0x49);
+    cell(&term, 0, 3, font ? shen : '?', 0x49);
+    cell(&term, 0, 4, font ? CONTINUATION : ' ', 0x49);
+    cell(&term, 0, 5, 'B', 0x49);
+    assert(term.desired.cursor[0] == 0 && term.desired.cursor[1] == 6);
+
+    // Every single-column Unicode Zs character, in code point order.
+    const char *spaces[] = {
+        " ", "\u00a0", "\u1680", "\u2000", "\u2001", "\u2002", "\u2003",
+        "\u2004", "\u2005", "\u2006", "\u2007", "\u2008", "\u2009",
+        "\u200a", "\u202f", "\u205f",
+    };
+    for (unsigned i = 0; i < sizeof(spaces) / sizeof(*spaces); ++i) {
+        feed(&term, "\033[2;1H\033[7mX");
+        feed(&term, spaces[i]);
+        feed(&term, "Y\033[27m");
+        terminal_refresh(&term, 0);
+        cell(&term, 1, 0, 'X', 0x94);
+        cell(&term, 1, 1, ' ', 0x94);
+        cell(&term, 1, 2, 'Y', 0x94);
+        assert(term.desired.cursor[0] == 1 && term.desired.cursor[1] == 3);
+    }
+
+    feed(&term, "\033[3;80H\u3000C\033[?7l\033[5;80H\u3000\033[?7h");
+    terminal_refresh(&term, 0);
+    cell(&term, 2, 79, ' ', 7);
+    cell(&term, 3, 0, ' ', 0x49);
+    cell(&term, 3, 1, ' ', 0x49);
+    cell(&term, 3, 2, 'C', 0x49);
+    cell(&term, 4, 79, ' ', 0x49);
+    assert(term.desired.cursor[0] == 4 && term.desired.cursor[1] == 79);
+    terminal_destroy(&term);
+}
+
+static void invisible_tests(void)
+{
+    Terminal term;
+    assert(terminal_init(&term, true));
+    terminal_set_extended(&term, true);
+    const char *invisible[] = {
+        "\u200b", "\u200c", "\u200d", "\u200e", "\u200f", "\u2060", "\ufeff",
+        "\ufe0e", "\ufe0f", "\U000e0100", "\u061c", "\u180e", "\u180f",
+        "\u202e", "\u2064", "\u2066", "\u2067", "\u2068", "\u2069",
+        "\u034f", "\U000e007f",
+    };
+    const uint16_t shen = sf_glyph(0x795e);
+    unsigned row = 0;
+    for (unsigned i = 0; i < sizeof(invisible) / sizeof(*invisible); ++i) {
+        feed(&term, invisible[i]); // Unattached at the start of the line.
+        feed(&term, "A\033[44m神");
+        feed(&term, invisible[i]); // Attached across PTY reads.
+        feed(&term, "\033[0mB");
+        terminal_refresh(&term, 0);
+        cell(&term, row, 0, 'A', 7);
+        cell(&term, row, 1, shen, 0x47);
+        cell(&term, row, 2, CONTINUATION, 0x47);
+        cell(&term, row, 3, 'B', 7);
+        assert(term.desired.cursor[0] == row && term.desired.cursor[1] == 4);
+        feed(&term, "\r\n");
+        ++row;
+    }
+
+    // Controls still reach libvterm. Unsupported visible scalars keep their masks.
+    feed(&term, "A\tB\rC\nD\U00010300\U0001f431");
+    terminal_refresh(&term, 0);
+    cell(&term, row, 0, 'C', 7);
+    cell(&term, row, 1, ' ', 7);
+    cell(&term, row, 8, 'B', 7);
+    cell(&term, row + 1, 1, 'D', 7);
+    cell(&term, row + 1, 2, MISSING_SINGLE, 7);
+    cell(&term, row + 1, 3, MISSING_DOUBLE, 7);
+    cell(&term, row + 1, 4, CONTINUATION, 7);
+    assert(term.desired.cursor[0] == row + 1 && term.desired.cursor[1] == 5);
+    terminal_destroy(&term);
+}
+
 static void screen_tests(bool font)
 {
     Terminal term;
@@ -270,6 +360,9 @@ static void punctuation_tests(bool font)
 int main(void)
 {
     assert(setlocale(LC_ALL, "C.UTF-8"));
+    whitespace_tests(true);
+    whitespace_tests(false);
+    invisible_tests();
     punctuation_tests(true);
     punctuation_tests(false);
     screen_tests(true);

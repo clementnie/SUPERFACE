@@ -26,6 +26,10 @@ uint16_t sf_font_count(void)
 
 uint16_t sf_glyph(uint32_t code)
 {
+    // Unicode General Category Zs. libvterm supplies the cell width.
+    if (code == 0x00a0 || code == 0x1680 || (code >= 0x2000 && code <= 0x200a) ||
+        code == 0x202f || code == 0x205f || code == 0x3000)
+        return ' ';
     if (code >= 0x20 && code <= 0x7e)
         return (uint16_t)code;
     size_t lo = 0, hi = sf_font_count();

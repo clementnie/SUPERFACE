@@ -77,6 +77,8 @@ Each layout change restarts `superface.service` and **terminates the current phy
 
 ## Release and licensing
 
+The [v1.2.2 ARM64 host package](https://github.com/clementnie/SUPERFACE/releases/tag/v1.2.2) renders Unicode space separators as blank cells, including the two-column ideographic space. It uses the v1.2.0 FPGA and font images and retains the frame batching negotiation fix from v1.2.1. Existing v1.2.0 hardware can use the updated host executable directly.
+
 Download the matching SOF, EPCS4 image, ARM64 package, U9 font image and mapping from [v1.2.0](https://github.com/clementnie/SUPERFACE/releases/tag/v1.2.0). Verify `SHA256SUMS` before installing. [v1.1.0](https://github.com/clementnie/SUPERFACE/releases/tag/v1.1.0) remains the independent XGA rollback release. [v1.0.0](https://github.com/clementnie/SUPERFACE/releases/tag/v1.0.0) remains the independently verified 640 × 480 rollback release.
 
 Original project code and documentation use [GPL-2.0-only](LICENSE). Prior MIT grants, vendor IP terms, libvterm's MIT notice and all upstream font licenses remain intact. See [licensing scope and third-party notices](LICENSING.md).
