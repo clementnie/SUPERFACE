@@ -31,7 +31,7 @@ os.write(1, b'\\x1b[5;3H' + second)
 """
 
 
-def check(layout, expected_keys, second_key):
+def check(layout, expected_keys, second_key, *, startup_loss=False):
     master, slave = pty.openpty()
     executable = Path(__file__).resolve().parent / "build/superface"
     with subprocess.Popen([executable, "--uart", os.ttyname(slave), "--keyboard", layout,
@@ -40,6 +40,15 @@ def check(layout, expected_keys, second_key):
             peer = Peer(master)
             kind, session, seq, wanted = peer.read()
             assert kind == 3 and seq == 0 and any(wanted)
+            if startup_loss:
+                # The line becomes usable only after both extended probes time out.
+                assert peer.read() == (3, session, 0, wanted)
+                kind, legacy_session, seq, legacy_wanted = peer.read()
+                assert kind == 1 and legacy_session != session and seq == 0 and legacy_wanted == wanted
+                peer.send(2, legacy_session, 0, bytes([1, 0, 80, 30, 3, 243, 7]) + wanted)
+                kind, session, seq, extended_wanted = peer.read()
+                assert (kind, seq, extended_wanted) == (3, 0, wanted)
+                assert session != legacy_session
             peer.send(2, session, 0, bytes([1, 0, 80, 30, 3, 243, 31]) + wanted)
             time.sleep(.015)
             snapshot(peer, begin=0x18)
@@ -89,6 +98,6 @@ def check(layout, expected_keys, second_key):
 
 
 if __name__ == "__main__":
-    check("colemak", b"\x7f\x7f\x7ff", "g")
+    check("colemak", b"\x7f\x7f\x7ff", "g", startup_loss=True)
     check("qwerty", b"\x7fE", "T")
-    print("Negotiated batch, both keyboard layouts, Unicode widths and latest-state flush PASS")
+    print("Negotiated batch after startup loss, both keyboard layouts, Unicode widths and latest-state flush PASS")

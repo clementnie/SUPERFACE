@@ -275,6 +275,14 @@ static void handle_offer(UartLink *link, const uint8_t *p, size_t length, uint64
     if ((p[1] == 0 && (!count || count > 16384 || !any_mapping)) ||
         (p[1] != 0 && (count || any_mapping)))
         goto reject;
+    // The expanded font identity is only served by firmware with frame batching.
+    // An EXT_HELLO timeout during startup can lead to a valid legacy offer from
+    // that same firmware. Give it a fresh extended probe before starting a snapshot.
+    if (!link->legacy_only && !link->probe_extended && p[1] == 0 &&
+        count == sf_font_count() && !memcmp(p + 9, sf_mapping, 16)) {
+        link->probe_extended = true;
+        goto reject;
+    }
     if (p[0] == 2 && link->ask_chinese) {
         link->legacy_mapping = p[1] == 0 && !link->legacy_mapping &&
                                count == sf_chinese_count() && !memcmp(p + 9, sf_legacy_mapping, 16);
